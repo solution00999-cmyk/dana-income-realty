@@ -1633,7 +1633,7 @@ html.no-js .reveal{opacity:1;transform:none}
         <div class="ok-ico" aria-hidden="true">✓</div>
         <h3>무료 상담 신청이 접수되었습니다</h3>
         <p>빠른 확인을 위해 담당자가 연락드리겠습니다.</p>
-        <div class="ref-code" id="leadRefCode">DC-20261227-0001</div>
+        <div class="ref-code" id="leadRefCode">DC-00000000-000000-XXXX</div>
         <p class="lead-status" id="leadStatus"></p>
         <div class="lead-success-actions">
           <button type="button" class="btn btn-outline btn-sm" data-action="close-modal">닫기</button>
@@ -2472,17 +2472,38 @@ html.no-js .reveal{opacity:1;transform:none}
     } catch (e) { return { ok: false, error: String(e) }; }
   }
 
+  /* 고유 접수번호: 'DC-YYYYMMDD-HHmmss-XXXX' (KST 시각 + 영대문자·숫자 4자 난수)
+     · 예전처럼 기기별 localStorage 일련번호(0001…)를 쓰면 다른 기기에서 같은 날 접수한 건과
+       접수번호가 겹쳐 서버(Code.gs)가 중복으로 보고 저장을 건너뛰므로, 시각+난수로 기기 간 충돌을 없앤다.
+     · 혼동되기 쉬운 0·O·1·I 를 뺀 32자 알파벳(256 % 32 = 0 이라 나머지 연산 편향 없음). */
+  function makeLeadReference(kst, leads) {
+    const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const dateKey = String(kst || '').slice(0, 10).replace(/-/g, '');
+    const timeKey = String(kst || '').slice(11, 19).replace(/:/g, '') || '000000';
+    const rand4 = () => {
+      const buf = new Uint8Array(4);
+      if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+        window.crypto.getRandomValues(buf);
+      } else {
+        for (let i = 0; i < 4; i += 1) buf[i] = Math.floor(Math.random() * 256);
+      }
+      let s = '';
+      for (let i = 0; i < 4; i += 1) s += ALPHABET.charAt(buf[i] % ALPHABET.length);
+      return s;
+    };
+    let reference = '';
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      reference = 'DC-' + dateKey + '-' + timeKey + '-' + rand4();
+      if (!leads.some((l) => l.reference === reference)) break;
+    }
+    return reference;
+  }
+
   function buildLead(name, phoneDigits) {
     const now = new Date();
     const kst = kstString(now);
-    const dateKey = kst.slice(0, 10).replace(/-/g, '');
     const leads = loadLeads();
-    let seq = leads.filter((l) => String(l.reference || '').indexOf('DC-' + dateKey + '-') === 0).length + 1;
-    let reference = 'DC-' + dateKey + '-' + String(seq).padStart(4, '0');
-    while (leads.some((l) => l.reference === reference)) {
-      seq += 1;
-      reference = 'DC-' + dateKey + '-' + String(seq).padStart(4, '0');
-    }
+    const reference = makeLeadReference(kst, leads);
     const utm = state.utm || {};
     const category = $('leadCategory').value || '기타';
     const goal = $('leadGoal').value || '';
