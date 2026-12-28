@@ -477,6 +477,8 @@ html.no-js .reveal{opacity:1;transform:none}
 .modal-head .eyebrow{font-size:11px;margin-bottom:8px}
 .modal-title{font-size:22px;line-height:1.32;letter-spacing:-.03em;font-weight:800;color:var(--navy)}
 .modal-sub{margin-top:7px;font-size:12.6px;line-height:1.58;color:var(--muted)}
+.lead-site-badge{display:inline-flex;align-items:center;gap:6px;margin-top:9px;padding:5px 11px;border:1px solid var(--gold);background:rgba(200,162,90,.14);color:var(--navy);font-size:12px;font-weight:800;letter-spacing:-.01em;line-height:1.35;word-break:keep-all}
+.lead-site-badge[hidden]{display:none}
 .modal-close{flex:0 0 auto;width:38px;height:38px;border:1px solid var(--line);background:#fff;color:var(--navy);font-size:20px;line-height:1;cursor:pointer;display:grid;place-items:center;border-radius:50%;transition:background .2s,border-color .2s}
 .modal-close:hover{background:var(--ivory);border-color:var(--gold)}
 .modal-body{padding:16px 28px 26px}
@@ -1608,6 +1610,7 @@ html.no-js .reveal{opacity:1;transform:none}
         <p class="eyebrow">Free Consultation</p>
         <h2 class="modal-title" id="leadModalTitle">30초 무료 상담 · 맞춤 매물 요청</h2>
         <p class="modal-sub">이름과 전화번호만 입력하면 됩니다. 상담은 무료이며, 상담만으로 어떤 의무도 발생하지 않습니다.</p>
+        <p class="lead-site-badge" id="leadSiteBadge" hidden></p>
       </div>
       <button type="button" class="modal-close" data-action="close-modal" aria-label="닫기">×</button>
     </div>
@@ -1933,6 +1936,14 @@ html.no-js .reveal{opacity:1;transform:none}
     sell: '상가주택·꼬마빌딩'
   };
   const DEAL_TYPES = ['입주', '분양', '임대', '아직 미정'];
+  /* 직링크(?open=consult&tab=apt&deal=bunyang&site=acmer-apt · #consult) 파라미터 — 허용 목록(whitelist)만 매핑한다.
+     · tab  : 상담 모달의 4칸 품목 탭 (retail → shop, shop/office/invest/apt)
+     · deal : 거래 구분 칩 (movein → 입주, bunyang → 분양, lease → 임대, undecided → 아직 미정)
+     · site : 유입 현장 (acmer-apt → 아크메르 동탄 아파트). 목록에 없는 값은 무시한다. */
+  const LINK_TAB_MAP = { shop: 'shop', retail: 'shop', office: 'office', invest: 'invest', apt: 'apt' };
+  const LINK_DEAL_MAP = { movein: '입주', bunyang: '분양', lease: '임대', undecided: '아직 미정' };
+  const LINK_SITE_MAP = { 'acmer-apt': '아크메르 동탄 아파트' };
+  const linkInflow = { open: false, tab: '', deal: '', site: '' };
   const SECTOR_META = {
     shop: { name: '상가·병의원·학원', category: '상가·병의원·학원', tab: 'shop', goal: '안정 현금흐름' },
     office: { name: '사무실·지식산업센터', category: '사무실·지식산업센터', tab: 'office', goal: '사옥 겸 투자' },
@@ -2478,7 +2489,7 @@ html.no-js .reveal{opacity:1;transform:none}
   /* ============================================================
      상담 신청(리드) 모달 — 4대 품목 탭 + 거래 구분 칩 + 매각·밸류업 탭
      ============================================================ */
-  const leadState = { tab: 'shop', deal: '아직 미정', model: '', calcSummary: '' };
+  const leadState = { tab: 'shop', deal: '아직 미정', site: '', model: '', calcSummary: '' };
   let leadSubmitting = false;
 
   function setSelectValue(id, value) {
@@ -2502,6 +2513,17 @@ html.no-js .reveal{opacity:1;transform:none}
     $$('#dealChips [data-deal]').forEach((btn) => {
       btn.setAttribute('aria-pressed', btn.dataset.deal === leadState.deal ? 'true' : 'false');
     });
+  }
+
+  /* 유입 현장 배지 — 허용 목록에 있는 현장명만 표시한다(textContent만 사용, 임의 값 무시). */
+  function setLeadSite(name) {
+    const allowed = Object.keys(LINK_SITE_MAP).map((k) => LINK_SITE_MAP[k]);
+    leadState.site = allowed.indexOf(name) !== -1 ? name : '';
+    const badge = $('leadSiteBadge');
+    if (badge) {
+      badge.textContent = leadState.site ? '유입 현장 · ' + leadState.site : '';
+      badge.hidden = !leadState.site;
+    }
   }
 
   function updateDealNote() {
@@ -2562,6 +2584,7 @@ html.no-js .reveal{opacity:1;transform:none}
     setSelectValue('leadGoal', '');
     setSelectValue('leadCategory', TAB_DEFAULT_CATEGORY.shop);
     setLeadDeal('아직 미정');
+    setLeadSite('');
     clearLeadErrors();
     $('leadFormView').hidden = false;
     $('leadSuccessView').hidden = true;
@@ -2583,6 +2606,8 @@ html.no-js .reveal{opacity:1;transform:none}
     leadState.model = opts.model || '';
     leadState.calcSummary = opts.calcSummary || '';
     setLeadTab(safeTab, { category: opts.category || undefined });
+    setLeadDeal(opts.deal || linkInflow.deal || '아직 미정');
+    setLeadSite(opts.site || linkInflow.site);
     if (opts.goal) setSelectValue('leadGoal', opts.goal);
     if (opts.budget) $('leadBudget').value = opts.budget;
     if (opts.region) $('leadRegion').value = opts.region;
@@ -2646,16 +2671,19 @@ html.no-js .reveal{opacity:1;transform:none}
     const isSell = leadState.tab === 'sell';
     const dealType = isSell ? '' : (leadState.deal || '아직 미정');
     const baseType = TAB_LABELS[leadState.tab] || TAB_LABELS.shop;
-    /* 거래 구분은 기존 16칸 시트 구조를 건드리지 않도록 상담유형(inquiry_type)과 메모(memo)에 합쳐 전송한다. */
+    const siteName = leadState.site || '';
+    /* 거래 구분·유입 현장은 기존 16칸 시트 구조를 건드리지 않도록 상담유형(inquiry_type)과 메모(memo)에 합쳐 전송한다. */
     const memo = [
+      siteName ? '[유입현장: ' + siteName + ']' : '',
       dealType ? '거래 구분: ' + dealType : '',
       leadState.model ? '관심 시뮬레이션: ' + leadState.model : '',
       leadState.calcSummary ? '계산기 조건: ' + leadState.calcSummary : ''
     ].filter(Boolean).join(' / ');
+    const inquiryType = dealType ? baseType + ' · ' + dealType : baseType;
     return {
       reference: reference,
       created_at: kst,
-      inquiry_type: dealType ? baseType + ' · ' + dealType : baseType,
+      inquiry_type: siteName ? inquiryType + ' · ' + siteName : inquiryType,
       deal_type: dealType,
       name: name,
       phone: formatPhone(phoneDigits),
@@ -2973,6 +3001,30 @@ html.no-js .reveal{opacity:1;transform:none}
   }
 
   /* ============================================================
+     URL 직링크 진입 (?open=consult&tab=apt&deal=bunyang&site=acmer-apt · #consult)
+     · open=consult 또는 해시 #consult → 상담 모달 자동 오픈
+     · 쿼리가 없는 일반 방문(/)은 아무것도 바꾸지 않는다.
+     ============================================================ */
+  function initDirectLink() {
+    const q = new URLSearchParams(location.search);
+    const normKey = (v) => String(v === undefined || v === null ? '' : v).trim().toLowerCase();
+    const hashKey = normKey(String(location.hash || '').replace(/^#/, ''));
+    linkInflow.open = normKey(q.get('open')) === 'consult' || hashKey === 'consult';
+    linkInflow.tab = LINK_TAB_MAP[normKey(q.get('tab'))] || '';
+    linkInflow.deal = LINK_DEAL_MAP[normKey(q.get('deal'))] || '';
+    linkInflow.site = LINK_SITE_MAP[normKey(q.get('site'))] || '';
+    if (linkInflow.open) {
+      openLead(linkInflow.tab || 'shop', { deal: linkInflow.deal || undefined, site: linkInflow.site || undefined });
+    }
+    window.addEventListener('hashchange', () => {
+      const h = normKey(String(location.hash || '').replace(/^#/, ''));
+      if (h === 'consult' && $('leadModal') && !$('leadModal').classList.contains('open')) {
+        openLead(linkInflow.tab || 'shop', { deal: linkInflow.deal || undefined, site: linkInflow.site || undefined });
+      }
+    });
+  }
+
+  /* ============================================================
      공통 클릭 액션 · 토스트
      ============================================================ */
   function toast(msg) {
@@ -3061,6 +3113,7 @@ html.no-js .reveal{opacity:1;transform:none}
   initDb();
   initActions();
   initReveal();
+  initDirectLink();
 })();
 </script>
 
