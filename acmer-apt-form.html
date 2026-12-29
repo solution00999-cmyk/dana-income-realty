@@ -6,6 +6,14 @@
 <meta name="theme-color" content="#0D1B2A">
 <title>아크메르 동탄 아파트 · 30초 무료 상담접수</title>
 <meta name="description" content="아크메르 동탄 아파트 잔여 호실·동호수·조건 확인 — 30초 무료 상담접수">
+<!-- Google tag (gtag.js) — Google Ads 전환 추적 (AW-18658010054) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=AW-18658010054"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'AW-18658010054');
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230D1B2A'/%3E%3Crect x='6' y='6' width='52' height='52' fill='none' stroke='%23C8A25A' stroke-width='2'/%3E%3Ctext x='32' y='42' font-family='Georgia,serif' font-size='28' fill='%23C8A25A' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
 <style>
   :root{
@@ -289,6 +297,13 @@
     WEBHOOK_TOKEN: 'acashia0070$%&*',
     PHONE: '1800-7081',
     PHONE_HREF: 'tel:18007081',
+    /* Google Ads 전환 추적 (AW-18658010054) — 비용 0원
+       · CONVERSION_FORM_SUBMIT : '아크메르_아파트_상담폼_제출' (리드 양식 제출)
+       · CONVERSION_PHONE_CLICK : '전화걸기_클릭_18007081' (전화번호 클릭)
+       send_to 값은 Google Ads 전환 액션의 이벤트 스니펫과 동일합니다. */
+    GOOGLE_ADS_ID: 'AW-18658010054',
+    CONVERSION_FORM_SUBMIT: 'AW-18658010054/PJ_SCOSWsdcdEMbH6sBF',
+    CONVERSION_PHONE_CLICK: 'AW-18658010054/xx6aCK72sdcdEMbH6sBF',
     PRIVACY_VERSION: '2026-12-27',
     UTM_KEY: 'dana_commercial_utm_v1',
     SITE_NAME: '아크메르 동탄 아파트',
@@ -465,6 +480,15 @@
     }
   }
 
+  /* ---------- Google Ads 전환 이벤트 — gtag가 없거나 실패해도 접수 동작에는 영향 없음 ---------- */
+  function fireConversion(sendTo) {
+    try {
+      if (typeof window.gtag === 'function' && sendTo) {
+        window.gtag('event', 'conversion', { 'send_to': sendTo });
+      }
+    } catch (e) { /* 전환 추적 오류는 접수에 영향 주지 않음 */ }
+  }
+
   function showDone(reference) {
     $('refCode').textContent = reference;
     $('formView').hidden = true;
@@ -508,6 +532,7 @@
 
     if (res.ok) {
       state.pendingRef = '';
+      fireConversion(CONFIG.CONVERSION_FORM_SUBMIT); /* 상담 폼 제출 완료 = Google Ads 전환 */
       showDone(payload.reference);
       return; /* 성공 후에는 버튼을 되돌리지 않아 중복 제출을 막는다 */
     }
@@ -536,6 +561,12 @@
     });
     document.querySelectorAll('input[name="shape"]').forEach((el) => {
       el.addEventListener('change', hideFormError);
+    });
+    /* 전화번호(tel:) 링크 클릭 = Google Ads 전환 (전화걸기_클릭_18007081) */
+    document.querySelectorAll('a[href^="tel:"]').forEach(function (a) {
+      a.addEventListener('click', function () {
+        fireConversion(CONFIG.CONVERSION_PHONE_CLICK);
+      });
     });
     $('aptForm').addEventListener('submit', handleSubmit);
   }
